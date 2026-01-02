@@ -1,0 +1,445 @@
+{
+    "name": "Rogers IA - GEMINI FREE (Zero Cost)",
+    "nodes": [
+        {
+            "parameters": {
+                "httpMethod": "POST",
+                "path": "whatsapp-message",
+                "responseMode": "responseNode",
+                "options": {}
+            },
+            "id": "webhook-whatsapp-post",
+            "name": "Webhook - Link (POST)",
+            "type": "n8n-nodes-base.webhook",
+            "typeVersion": 1,
+            "position": [
+                250,
+                300
+            ],
+            "webhookId": "whatsapp-message"
+        },
+        {
+            "parameters": {
+                "httpMethod": "GET",
+                "path": "whatsapp-message",
+                "responseMode": "onReceived",
+                "responseData": "={{ $json.query['hub.challenge'] }}",
+                "options": {}
+            },
+            "id": "webhook-whatsapp-verification",
+            "name": "Webhook - Verification (GET)",
+            "type": "n8n-nodes-base.webhook",
+            "typeVersion": 1,
+            "position": [
+                250,
+                100
+            ],
+            "webhookId": "whatsapp-message"
+        },
+        {
+            "parameters": {
+                "jsCode": "// Extraer datos del mensaje de WhatsApp\nconst body = $input.item.json.body || $input.item.json;\nconst entry = body.entry?.[0]?.changes?.[0]?.value;\nconst message = entry?.messages?.[0];\n\nif (!message) {\n  return { json: { error: 'No message found', body } };\n}\n\nreturn {\n  json: {\n    from: message.from,\n    message: message.text?.body || '',\n    messageId: message.id,\n    timestamp: new Date().toISOString(),\n    type: message.type\n  }\n};"
+            },
+            "id": "extract-message",
+            "name": "Extraer Mensaje",
+            "type": "n8n-nodes-base.code",
+            "typeVersion": 2,
+            "position": [
+                450,
+                300
+            ]
+        },
+        {
+            "parameters": {
+                "jsCode": "// Enriquecer con fecha, hora y ubicación de Buenos Aires\nconst now = new Date();\nconst options = {\n  timeZone: 'America/Argentina/Buenos_Aires',\n  year: 'numeric',\n  month: 'long',\n  day: 'numeric',\n  weekday: 'long',\n  hour: '2-digit',\n  minute: '2-digit',\n  hour12: false\n};\n\nconst dateTimeStr = now.toLocaleString('es-AR', options);\nconst dayOfWeek = now.toLocaleDateString('es-AR', { weekday: 'long', timeZone: 'America/Argentina/Buenos_Aires' });\n\nreturn {\n  json: {\n    current_datetime: dateTimeStr,\n    day_of_week: dayOfWeek,\n    location: \"Buenos Aires, Argentina\",\n    timezone: \"GMT-3\"\n  }\n};"
+            },
+            "id": "enrich-context",
+            "name": "Enriquecer Contexto",
+            "type": "n8n-nodes-base.code",
+            "typeVersion": 2,
+            "position": [
+                450,
+                100
+            ]
+        },
+        {
+            "parameters": {
+                "url": "https://phcfmhxlixdogveondji.supabase.co/rest/v1/clients",
+                "authentication": "genericCredentialType",
+                "genericAuthType": "httpHeaderAuth",
+                "sendHeaders": true,
+                "headerParameters": {
+                    "parameters": [
+                        {
+                            "name": "apikey",
+                            "value": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InBoY2ZtaHhsaXhkb2d2ZW9uZGppIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NjQ1ODYwNzcsImV4cCI6MjA4MDE2MjA3N30.YMHYRA16QOt2pBRpx09EpfIEw5uCKdLA7RqAbrASmy8"
+                        },
+                        {
+                            "name": "Authorization",
+                            "value": "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InBoY2ZtaHhsaXhkb2d2ZW9uZGppIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NjQ1ODYwNzcsImV4cCI6MjA4MDE2MjA3N30.YMHYRA16QOt2pBRpx09EpfIEw5uCKdLA7RqAbrASmy8"
+                        }
+                    ]
+                },
+                "sendQuery": true,
+                "queryParameters": {
+                    "parameters": [
+                        {
+                            "name": "whatsapp",
+                            "value": "=eq.{{ $json.from }}"
+                        },
+                        {
+                            "name": "select",
+                            "value": "id,user_id,whatsapp,score_calificacion"
+                        }
+                    ]
+                },
+                "options": {}
+            },
+            "id": "find-client",
+            "name": "Buscar Cliente en Supabase",
+            "type": "n8n-nodes-base.httpRequest",
+            "typeVersion": 4.1,
+            "position": [
+                650,
+                200
+            ]
+        },
+        {
+            "parameters": {
+                "url": "https://phcfmhxlixdogveondji.supabase.co/rest/v1/knowledge_base",
+                "authentication": "genericCredentialType",
+                "genericAuthType": "httpHeaderAuth",
+                "sendHeaders": true,
+                "headerParameters": {
+                    "parameters": [
+                        {
+                            "name": "apikey",
+                            "value": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InBoY2ZtaHhsaXhkb2d2ZW9uZGppIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NjQ1ODYwNzcsImV4cCI6MjA4MDE2MjA3N30.YMHYRA16QOt2pBRpx09EpfIEw5uCKdLA7RqAbrASmy8"
+                        },
+                        {
+                            "name": "Authorization",
+                            "value": "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InBoY2ZtaHhsaXhkb2d2ZW9uZGppIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NjQ1ODYwNzcsImV4cCI6MjA4MDE2MjA3N30.YMHYRA16QOt2pBRpx09EpfIEw5uCKdLA7RqAbrASmy8"
+                        }
+                    ]
+                },
+                "sendQuery": true,
+                "queryParameters": {
+                    "parameters": [
+                        {
+                            "name": "user_id",
+                            "value": "=eq.{{ $('Buscar Cliente en Supabase').item.json[0]?.user_id || $json.userId }}"
+                        },
+                        {
+                            "name": "activo",
+                            "value": "eq.true"
+                        },
+                        {
+                            "name": "select",
+                            "value": "id,contenido,metadata,tipo"
+                        },
+                        {
+                            "name": "limit",
+                            "value": "5"
+                        }
+                    ]
+                },
+                "options": {}
+            },
+            "id": "rag-query",
+            "name": "RAG - Consultar Contexto",
+            "type": "n8n-nodes-base.httpRequest",
+            "typeVersion": 4.1,
+            "position": [
+                650,
+                400
+            ]
+        },
+        {
+            "parameters": {
+                "url": "https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=AIzaSyAmKEbpkmWMHrKvXdwZHFai30FwGtvs4n4",
+                "method": "POST",
+                "sendHeaders": true,
+                "headerParameters": {
+                    "parameters": [
+                        {
+                            "name": "Content-Type",
+                            "value": "application/json"
+                        }
+                    ]
+                },
+                "sendBody": true,
+                "contentType": "json",
+                "bodyParameters": {
+                    "parameters": [
+                        {
+                            "name": "contents",
+                            "value": "={{ [ { \"parts\": [ { \"text\": \"Eres ROGERS IA, un asistente de ventas experto. \\n\\n[CONTEXTO]\\nFecha: \" + $('Enriquecer Contexto').item.json.current_datetime + \"\\nUbicación: \" + $('Enriquecer Contexto').item.json.location + \"\\n\\n[DATOS DEL NEGOCIO]\\n\" + JSON.stringify($('RAG - Consultar Contexto').item.json) + \"\\n\\n[INSTRUCCIONES]\\n1. Responde en español argentino (vos).\\n2. Sé breve y persuasivo.\\n3. Tu objetivo es VENDER o cerrar TURNOS.\\n4. Si el usuario pide hablar con humano, di 'solicitud_humana'.\\n\\n[USUARIO]\\n\" + $json.message } ] } ] }}"
+                        }
+                    ]
+                },
+                "options": {}
+            },
+            "id": "gemini-flash",
+            "name": "Gemini Flash (Free)",
+            "type": "n8n-nodes-base.httpRequest",
+            "typeVersion": 4.1,
+            "position": [
+                850,
+                300
+            ]
+        },
+        {
+            "parameters": {
+                "jsCode": "// Extraer respuesta de Gemini\nconst geminiResponse = $input.item.json.candidates?.[0]?.content?.parts?.[0]?.text || '';\n\n// Detectar si requiere handoff\nconst requiresHandoff = \n  geminiResponse.includes('solicitud_humana') ||\n  $json.message?.toLowerCase().includes('humano');\n\n// Limpiar respuesta (quitar 'solicitud_humana' si está)\nconst cleanResponse = geminiResponse.replace('solicitud_humana', '').trim();\n\nreturn {\n  json: {\n    response: cleanResponse || 'Lo siento, tuve un error de conexión. ¿Podrías repetir?',\n    requiresHandoff,\n    model: 'gemini-1.5-flash'\n  }\n};"
+            },
+            "id": "process-ai-response",
+            "name": "Procesar Respuesta IA",
+            "type": "n8n-nodes-base.code",
+            "typeVersion": 2,
+            "position": [
+                850,
+                500
+            ]
+        },
+        {
+            "parameters": {
+                "url": "https://graph.facebook.com/v18.0/878976891970194/messages",
+                "authentication": "genericCredentialType",
+                "genericAuthType": "httpHeaderAuth",
+                "sendHeaders": true,
+                "headerParameters": {
+                    "parameters": [
+                        {
+                            "name": "Authorization",
+                            "value": "Bearer EAASVv26zmLABQRxUznNBY5ZBc6lJAdgrlIBYIrxgUtHyB4cGmM3fV2ZCFgHTpYTuscuGfbVHZBIJWV3K4GB6GLZB4UZA5vk5XfbkLAi2zcwDRrjumBgoJ6kCM3YgdzrvgtJ8H0lj95aPx0Ft8vLtM6r7zWOeDtFZCSQlxq6KiIjuremDt0f8aBlUQPSOOCTPuysxmmO8CZCnfDzBxjQRFQjLUZC9zjDBX8CZB7rie"
+                        }
+                    ]
+                },
+                "sendBody": true,
+                "contentType": "json",
+                "bodyParameters": {
+                    "parameters": [
+                        {
+                            "name": "messaging_product",
+                            "value": "whatsapp"
+                        },
+                        {
+                            "name": "to",
+                            "value": "={{ $json.from }}"
+                        },
+                        {
+                            "name": "type",
+                            "value": "text"
+                        },
+                        {
+                            "name": "text",
+                            "value": "={ \"body\": \"{{ $('Procesar Respuesta IA').item.json.response }}\" }"
+                        }
+                    ]
+                },
+                "options": {}
+            },
+            "id": "send-whatsapp",
+            "name": "Enviar por WhatsApp",
+            "type": "n8n-nodes-base.httpRequest",
+            "typeVersion": 4.1,
+            "position": [
+                1050,
+                300
+            ]
+        },
+        {
+            "parameters": {
+                "url": "https://phcfmhxlixdogveondji.supabase.co/rest/v1/agent_logs",
+                "method": "POST",
+                "authentication": "genericCredentialType",
+                "genericAuthType": "httpHeaderAuth",
+                "sendHeaders": true,
+                "headerParameters": {
+                    "parameters": [
+                        {
+                            "name": "apikey",
+                            "value": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InBoY2ZtaHhsaXhkb2d2ZW9uZGppIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NjQ1ODYwNzcsImV4cCI6MjA4MDE2MjA3N30.YMHYRA16QOt2pBRpx09EpfIEw5uCKdLA7RqAbrASmy8"
+                        },
+                        {
+                            "name": "Authorization",
+                            "value": "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InBoY2ZtaHhsaXhkb2d2ZW9uZGppIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NjQ1ODYwNzcsImV4cCI6MjA4MDE2MjA3N30.YMHYRA16QOt2pBRpx09EpfIEw5uCKdLA7RqAbrASmy8"
+                        },
+                        {
+                            "name": "Content-Type",
+                            "value": "application/json"
+                        },
+                        {
+                            "name": "Prefer",
+                            "value": "return=representation"
+                        }
+                    ]
+                },
+                "sendBody": true,
+                "contentType": "json",
+                "bodyParameters": {
+                    "parameters": [
+                        {
+                            "name": "user_id",
+                            "value": "={{ $('Buscar Cliente en Supabase').item.json[0]?.user_id }}"
+                        },
+                        {
+                            "name": "client_id",
+                            "value": "={{ $('Buscar Cliente en Supabase').item.json[0]?.id }}"
+                        },
+                        {
+                            "name": "conversacion_id",
+                            "value": "={{ $json.messageId }}"
+                        },
+                        {
+                            "name": "tipo_evento",
+                            "value": "mensaje"
+                        },
+                        {
+                            "name": "mensaje_usuario",
+                            "value": "={{ $json.message }}"
+                        },
+                        {
+                            "name": "respuesta_agente",
+                            "value": "={{ $('Procesar Respuesta IA').item.json.response }}"
+                        },
+                        {
+                            "name": "metadata",
+                            "value": "={ \"contextUsed\": {{ JSON.stringify($('RAG - Consultar Contexto').item.json) }}, \"requiresHandoff\": {{ $('Procesar Respuesta IA').item.json.requiresHandoff || false }}, \"whatsappMessageId\": \"{{ $json.messageId }}\", \"timestamp\": \"{{ $now }}\", \"model\": \"gemini-1.5-flash\" }"
+                        }
+                    ]
+                },
+                "options": {}
+            },
+            "id": "log-message",
+            "name": "Registrar en agent_logs",
+            "type": "n8n-nodes-base.httpRequest",
+            "typeVersion": 4.1,
+            "position": [
+                1250,
+                300
+            ]
+        },
+        {
+            "parameters": {
+                "respondWith": "json",
+                "responseBody": "={{ { \"success\": true, \"messageProcessed\": true, \"model\": \"gemini-1.5-flash\" } }}",
+                "options": {}
+            },
+            "id": "respond-success",
+            "name": "Responder - Éxito",
+            "type": "n8n-nodes-base.respondToWebhook",
+            "typeVersion": 1,
+            "position": [
+                2050,
+                300
+            ]
+        }
+    ],
+    "connections": {
+        "Webhook - Link (POST)": {
+            "main": [
+                [
+                    {
+                        "node": "Extraer Mensaje",
+                        "type": "main",
+                        "index": 0
+                    }
+                ]
+            ]
+        },
+        "Extraer Mensaje": {
+            "main": [
+                [
+                    {
+                        "node": "Enriquecer Contexto",
+                        "type": "main",
+                        "index": 0
+                    }
+                ]
+            ]
+        },
+        "Enriquecer Contexto": {
+            "main": [
+                [
+                    {
+                        "node": "Buscar Cliente en Supabase",
+                        "type": "main",
+                        "index": 0
+                    },
+                    {
+                        "node": "RAG - Consultar Contexto",
+                        "type": "main",
+                        "index": 0
+                    }
+                ]
+            ]
+        },
+        "Buscar Cliente en Supabase": {
+            "main": [
+                [
+                    {
+                        "node": "Gemini Flash (Free)",
+                        "type": "main",
+                        "index": 0
+                    }
+                ]
+            ]
+        },
+        "RAG - Consultar Contexto": {
+            "main": [
+                [
+                    {
+                        "node": "Gemini Flash (Free)",
+                        "type": "main",
+                        "index": 0
+                    }
+                ]
+            ]
+        },
+        "Gemini Flash (Free)": {
+            "main": [
+                [
+                    {
+                        "node": "Procesar Respuesta IA",
+                        "type": "main",
+                        "index": 0
+                    }
+                ]
+            ]
+        },
+        "Procesar Respuesta IA": {
+            "main": [
+                [
+                    {
+                        "node": "Enviar por WhatsApp",
+                        "type": "main",
+                        "index": 0
+                    }
+                ]
+            ]
+        },
+        "Enviar por WhatsApp": {
+            "main": [
+                [
+                    {
+                        "node": "Registrar en agent_logs",
+                        "type": "main",
+                        "index": 0
+                    }
+                ]
+            ]
+        },
+        "Registrar en agent_logs": {
+            "main": [
+                [
+                    {
+                        "node": "Responder - Éxito",
+                        "type": "main",
+                        "index": 0
+                    }
+                ]
+            ]
+        }
+    }
+}

@@ -1,0 +1,17 @@
+{
+  "tiempo_total_dias": 23,
+  "tiempo_total_semanas": 3.3,
+  "ladrillos_criticos": [
+    1,
+    2,
+    3
+  ],
+  "ladrillos_altos": [
+    4,
+    5
+  ],
+  "ladrillos_medios": [
+    6
+  ],
+  "fecha_generacion": "2025-12-29T17:18:57.318102"
+}

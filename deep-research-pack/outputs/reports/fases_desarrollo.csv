@@ -1,0 +1,7 @@
+﻿ladrillo,nombre,descripcion,features,tiempo_estimado_dias,prioridad,ttfv_impacto
+1,Cimiento de Arquitectura,Estructura base y reglas de juego,"['Estructura Next.js con App Router', 'Configuración Supabase', 'Autenticación básica', 'Layout y UI base (Shadcn)', 'README y documentación técnica']",3,Crítica,Base para todo
+2,El Cerebro (Supabase Schema),Esquema de base de datos con RLS,"['Tabla clients', 'Tabla agent_logs', 'Tabla knowledge_base (RAG)', 'Tabla referrals', 'Políticas RLS (Ley 25.326)']",2,Crítica,Alto - Memoria del sistema
+3,Orquestador Maestro,Hub central que recibe webhooks y decide respuesta,"['Ruta /api/orchestrator', 'Identificación de cliente', 'Lógica de Handoff (humano vs IA)', 'Integración RAG', 'Logging de interacciones']",5,Crítica,Alto - Core del sistema
+4,Módulo de Pagos y Fiscal,Integración Mercado Pago + Asistente AFIP,"['Generación de links de pago ARS', 'Webhook de confirmación', 'Asistente Fiscal (RG 4290)', 'Actualización automática dashboard']",4,Alta,Medio - Monetización
+5,Dashboard 4 Números Mágicos,Interfaz mobile-first con métricas accionables,"['Métrica North Star destacada', '4 Números Mágicos', 'Pipeline visual (Nuevo → Pago)', 'Simulador de ROI', 'Diseño mobile-first']",6,Alta,Alto - Primera impresión
+6,Sistema de Referidos,Motor de crecimiento viral,"['Generación de links únicos', 'Acreditación automática de créditos', 'Notificaciones WhatsApp', 'Tracking de referidos']",3,Media,Bajo - Growth hacking

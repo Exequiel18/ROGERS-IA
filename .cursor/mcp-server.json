@@ -1,0 +1,12 @@
+{
+  "mcpServers": {
+    "antigravity-supervisor": {
+      "command": "npx",
+      "args": ["-y", "tsx", "scripts/cursor-antigravity-mcp.ts"],
+      "cwd": "c:\\Users\\Exequiel rogers\\Desktop\\ROGERS IA",
+      "env": {
+        "N8N_WEBHOOK_URL": "https://exequiel999.app.n8n.cloud/webhook/supervisor-antigravedad"
+      }
+    }
+  }
+}

@@ -1,0 +1,114 @@
+{
+    "name": "Google Calendar Scheduler - ROGERS IA",
+    "nodes": [
+        {
+            "parameters": {
+                "httpMethod": "POST",
+                "path": "google-calendar-scheduler",
+                "responseMode": "onReceived",
+                "options": {}
+            },
+            "id": "webhook-trigger",
+            "name": "Webhook Trigger",
+            "type": "n8n-nodes-base.webhook",
+            "typeVersion": 1,
+            "position": [
+                250,
+                300
+            ],
+            "webhookId": "google-calendar-scheduler"
+        },
+        {
+            "parameters": {
+                "url": "https://phcfmhxlixdogveondji.supabase.co/rest/v1/clients",
+                "authentication": "genericCredentialType",
+                "genericAuthType": "httpHeaderAuth",
+                "sendHeaders": true,
+                "headerParameters": {
+                    "parameters": [
+                        {
+                            "name": "apikey",
+                            "value": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InBoY2ZtaHhsaXhkb2d2ZW9uZGppIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NjQ1ODYwNzcsImV4cCI6MjA4MDE2MjA3N30.YMHYRA16QOt2pBRpx09EpfIEw5uCKdLA7RqAbrASmy8"
+                        },
+                        {
+                            "name": "Authorization",
+                            "value": "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InBoY2ZtaHhsaXhkb2d2ZW9uZGppIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NjQ1ODYwNzcsImV4cCI6MjA4MDE2MjA3N30.YMHYRA16QOt2pBRpx09EpfIEw5uCKdLA7RqAbrASmy8"
+                        }
+                    ]
+                },
+                "sendQuery": true,
+                "queryParameters": {
+                    "parameters": [
+                        {
+                            "name": "id",
+                            "value": "=eq.{{ $json.data.clientId }}"
+                        },
+                        {
+                            "name": "select",
+                            "value": "nombre,apellido,telefono"
+                        }
+                    ]
+                },
+                "options": {}
+            },
+            "id": "fetch-client-details",
+            "name": "Fetch Client Details",
+            "type": "n8n-nodes-base.httpRequest",
+            "typeVersion": 4.1,
+            "position": [
+                450,
+                300
+            ]
+        },
+        {
+            "parameters": {
+                "calendar": {
+                    "__rl": true,
+                    "mode": "list",
+                    "value": "primary"
+                },
+                "start": "={{ $json.data.fechaTurno }}",
+                "end": "={{ new Date(new Date($json.data.fechaTurno).getTime() + 60*60*1000).toISOString() }}",
+                "summary": "=Turno ROGERS IA: {{ $('Fetch Client Details').item.json[0].nombre }} {{ $('Fetch Client Details').item.json[0].apellido }}",
+                "description": "=Cliente: {{ $('Fetch Client Details').item.json[0].nombre }} {{ $('Fetch Client Details').item.json[0].apellido }}\nTeléfono: {{ $('Fetch Client Details').item.json[0].telefono }}\nNotas: {{ $json.data.notas || 'Sin notas' }}",
+                "additionalFields": {}
+            },
+            "id": "google-calendar-create",
+            "name": "Google Calendar Create",
+            "type": "n8n-nodes-base.googleCalendar",
+            "typeVersion": 1,
+            "position": [
+                650,
+                300
+            ],
+            "authentication": "oAuth2"
+        }
+    ],
+    "connections": {
+        "Webhook Trigger": {
+            "main": [
+                [
+                    {
+                        "node": "Fetch Client Details",
+                        "type": "main",
+                        "index": 0
+                    }
+                ]
+            ]
+        },
+        "Fetch Client Details": {
+            "main": [
+                [
+                    {
+                        "node": "Google Calendar Create",
+                        "type": "main",
+                        "index": 0
+                    }
+                ]
+            ]
+        }
+    },
+    "settings": {
+        "executionOrder": "v1"
+    }
+}

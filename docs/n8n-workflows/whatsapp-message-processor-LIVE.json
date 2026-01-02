@@ -1,0 +1,609 @@
+{
+    "name": "Procesador WhatsApp LIVE (Inbound + Verification)",
+    "nodes": [
+        {
+            "parameters": {
+                "httpMethod": "POST",
+                "path": "whatsapp-message",
+                "responseMode": "responseNode",
+                "options": {}
+            },
+            "id": "webhook-whatsapp-post",
+            "name": "Webhook - Link (POST)",
+            "type": "n8n-nodes-base.webhook",
+            "typeVersion": 1,
+            "position": [
+                250,
+                300
+            ],
+            "webhookId": "whatsapp-message"
+        },
+        {
+            "parameters": {
+                "httpMethod": "GET",
+                "path": "whatsapp-message",
+                "responseMode": "onReceived",
+                "responseData": "={{ $json.query['hub.challenge'] }}",
+                "options": {}
+            },
+            "id": "webhook-whatsapp-verification",
+            "name": "Webhook - Verification (GET)",
+            "type": "n8n-nodes-base.webhook",
+            "typeVersion": 1,
+            "position": [
+                250,
+                100
+            ],
+            "webhookId": "whatsapp-message"
+        },
+        {
+            "parameters": {
+                "jsCode": "// Extraer datos del mensaje de WhatsApp\nconst body = $input.item.json.body || $input.item.json;\nconst entry = body.entry?.[0]?.changes?.[0]?.value;\nconst message = entry?.messages?.[0];\n\nif (!message) {\n  return { json: { error: 'No message found', body } };\n}\n\nreturn {\n  json: {\n    from: message.from,\n    message: message.text?.body || '',\n    messageId: message.id,\n    timestamp: new Date().toISOString(),\n    type: message.type\n  }\n};"
+            },
+            "id": "extract-message",
+            "name": "Extraer Mensaje",
+            "type": "n8n-nodes-base.code",
+            "typeVersion": 2,
+            "position": [
+                450,
+                300
+            ]
+        },
+        {
+            "parameters": {
+                "jsCode": "// Enriquecer con fecha, hora y ubicación de Buenos Aires\nconst now = new Date();\nconst options = {\n  timeZone: 'America/Argentina/Buenos_Aires',\n  year: 'numeric',\n  month: 'long',\n  day: 'numeric',\n  weekday: 'long',\n  hour: '2-digit',\n  minute: '2-digit',\n  hour12: false\n};\n\nconst dateTimeStr = now.toLocaleString('es-AR', options);\nconst dayOfWeek = now.toLocaleDateString('es-AR', { weekday: 'long', timeZone: 'America/Argentina/Buenos_Aires' });\n\nreturn {\n  json: {\n    current_datetime: dateTimeStr,\n    day_of_week: dayOfWeek,\n    location: \"Buenos Aires, Argentina\",\n    timezone: \"GMT-3\"\n  }\n};"
+            },
+            "id": "enrich-context",
+            "name": "Enriquecer Contexto",
+            "type": "n8n-nodes-base.code",
+            "typeVersion": 2,
+            "position": [
+                450,
+                100
+            ]
+        },
+        {
+            "parameters": {
+                "url": "={{ $env.NEXT_PUBLIC_SUPABASE_URL }}/rest/v1/clients",
+                "authentication": "genericCredentialType",
+                "genericAuthType": "httpHeaderAuth",
+                "sendHeaders": true,
+                "headerParameters": {
+                    "parameters": [
+                        {
+                            "name": "apikey",
+                            "value": "={{ $env.NEXT_PUBLIC_SUPABASE_ANON_KEY }}"
+                        },
+                        {
+                            "name": "Authorization",
+                            "value": "Bearer {{ $env.NEXT_PUBLIC_SUPABASE_ANON_KEY }}"
+                        }
+                    ]
+                },
+                "sendQuery": true,
+                "queryParameters": {
+                    "parameters": [
+                        {
+                            "name": "whatsapp",
+                            "value": "=eq.{{ $json.from }}"
+                        },
+                        {
+                            "name": "select",
+                            "value": "id,user_id,whatsapp,score_calificacion"
+                        }
+                    ]
+                },
+                "options": {}
+            },
+            "id": "find-client",
+            "name": "Buscar Cliente en Supabase",
+            "type": "n8n-nodes-base.httpRequest",
+            "typeVersion": 4.1,
+            "position": [
+                650,
+                200
+            ]
+        },
+        {
+            "parameters": {
+                "url": "={{ $env.NEXT_PUBLIC_SUPABASE_URL }}/rest/v1/knowledge_base",
+                "authentication": "genericCredentialType",
+                "genericAuthType": "httpHeaderAuth",
+                "sendHeaders": true,
+                "headerParameters": {
+                    "parameters": [
+                        {
+                            "name": "apikey",
+                            "value": "={{ $env.NEXT_PUBLIC_SUPABASE_ANON_KEY }}"
+                        },
+                        {
+                            "name": "Authorization",
+                            "value": "Bearer {{ $env.NEXT_PUBLIC_SUPABASE_ANON_KEY }}"
+                        }
+                    ]
+                },
+                "sendQuery": true,
+                "queryParameters": {
+                    "parameters": [
+                        {
+                            "name": "user_id",
+                            "value": "=eq.{{ $('Buscar Cliente en Supabase').item.json[0]?.user_id || $json.userId }}"
+                        },
+                        {
+                            "name": "activo",
+                            "value": "eq.true"
+                        },
+                        {
+                            "name": "select",
+                            "value": "id,contenido,metadata,tipo"
+                        },
+                        {
+                            "name": "limit",
+                            "value": "5"
+                        }
+                    ]
+                },
+                "options": {}
+            },
+            "id": "rag-query",
+            "name": "RAG - Consultar Contexto",
+            "type": "n8n-nodes-base.httpRequest",
+            "typeVersion": 4.1,
+            "position": [
+                650,
+                400
+            ]
+        },
+        {
+            "parameters": {
+                "model": "gpt-4o",
+                "options": {
+                    "temperature": 0.7,
+                    "maxTokens": 500
+                },
+                "messages": {
+                    "values": [
+                        {
+                            "role": "system",
+                            "content": "Eres el Agente Operador de ROGERS IA. Tu objetivo es CERRAR VENTAS, no solo responder preguntas.\n\nCONTEXTO CRÍTICO:\n- Fecha y Hora Actual: {{ $('Enriquecer Contexto').item.json.current_datetime }}\n- Día: {{ $('Enriquecer Contexto').item.json.day_of_week }}\n- Ubicación del negocio: {{ $('Enriquecer Contexto').item.json.location }}\n\nContexto del negocio (RAG):\n{{ JSON.stringify($('RAG - Consultar Contexto').item.json) }}\n\nCliente:\n- Score: {{ $('Buscar Cliente en Supabase').item.json[0]?.score_calificacion || 50 }}%\n- WhatsApp: {{ $json.from }}\n\nIMPORTANTE:\n1. Responde en español argentino (usá 'vos')\n2. Sé profesional pero cercano\n3. NO solo respondas preguntas - CERRÁ VENTAS\n4. Si detectás intención de compra, presioná para el cierre\n5. ROGERS IA genera Unidades de Valor (ventas, turnos, señas)\n6. Si el cliente dice 'hablar con humano', creá un handoff\n7. Tené en cuenta que hoy es {{ $('Enriquecer Contexto').item.json.day_of_week }} y son las {{ $('Enriquecer Contexto').item.json.current_datetime }} para coordinar turnos."
+                        },
+                        {
+                            "role": "user",
+                            "content": "Mensaje del cliente: {{ $json.message }}\n\nGenerá una respuesta que cierre la venta, no solo que responda la pregunta."
+                        }
+                    ]
+                }
+            },
+            "id": "generate-response",
+            "name": "Generar Respuesta (OpenAI)",
+            "type": "@n8n/n8n-nodes-langchain.openAi",
+            "typeVersion": 1,
+            "position": [
+                850,
+                300
+            ]
+        },
+        {
+            "parameters": {
+                "jsCode": "// Detectar si requiere handoff\nconst message = $json.message?.toLowerCase() || '';\nconst requiresHandoff = \n  message.includes('hablar con humano') ||\n  message.includes('quiero hablar con alguien') ||\n  message.includes('atencion humana') ||\n  message.includes('operador') ||\n  message.includes('frustrado') ||\n  message.includes('no funciona');\n\nreturn {\n  json: {\n    requiresHandoff,\n    reason: requiresHandoff ? 'solicitud_cliente' : null\n  }\n};"
+            },
+            "id": "detect-handoff",
+            "name": "Detectar Handoff",
+            "type": "n8n-nodes-base.code",
+            "typeVersion": 2,
+            "position": [
+                850,
+                500
+            ]
+        },
+        {
+            "parameters": {
+                "url": "=https://graph.facebook.com/v18.0/{{ $env.WHATSAPP_PHONE_NUMBER_ID }}/messages",
+                "authentication": "genericCredentialType",
+                "genericAuthType": "httpHeaderAuth",
+                "sendHeaders": true,
+                "headerParameters": {
+                    "parameters": [
+                        {
+                            "name": "Authorization",
+                            "value": "Bearer {{ $env.WHATSAPP_ACCESS_TOKEN }}"
+                        }
+                    ]
+                },
+                "sendBody": true,
+                "contentType": "json",
+                "bodyParameters": {
+                    "parameters": [
+                        {
+                            "name": "messaging_product",
+                            "value": "whatsapp"
+                        },
+                        {
+                            "name": "to",
+                            "value": "={{ $json.from }}"
+                        },
+                        {
+                            "name": "type",
+                            "value": "text"
+                        },
+                        {
+                            "name": "text",
+                            "value": "={ \"body\": \"{{ $('Generar Respuesta (OpenAI)').item.json.response || $('Generar Respuesta (OpenAI)').item.json.text || $('Generar Respuesta (OpenAI)').item.json.choices[0].message.content }}\" }"
+                        }
+                    ]
+                },
+                "options": {}
+            },
+            "id": "send-whatsapp",
+            "name": "Enviar por WhatsApp",
+            "type": "n8n-nodes-base.httpRequest",
+            "typeVersion": 4.1,
+            "position": [
+                1050,
+                300
+            ]
+        },
+        {
+            "parameters": {
+                "url": "={{ $env.NEXT_PUBLIC_SUPABASE_URL }}/rest/v1/agent_logs",
+                "method": "POST",
+                "authentication": "genericCredentialType",
+                "genericAuthType": "httpHeaderAuth",
+                "sendHeaders": true,
+                "headerParameters": {
+                    "parameters": [
+                        {
+                            "name": "apikey",
+                            "value": "={{ $env.NEXT_PUBLIC_SUPABASE_ANON_KEY }}"
+                        },
+                        {
+                            "name": "Authorization",
+                            "value": "Bearer {{ $env.NEXT_PUBLIC_SUPABASE_ANON_KEY }}"
+                        },
+                        {
+                            "name": "Content-Type",
+                            "value": "application/json"
+                        },
+                        {
+                            "name": "Prefer",
+                            "value": "return=representation"
+                        }
+                    ]
+                },
+                "sendBody": true,
+                "contentType": "json",
+                "bodyParameters": {
+                    "parameters": [
+                        {
+                            "name": "user_id",
+                            "value": "={{ $('Buscar Cliente en Supabase').item.json[0]?.user_id }}"
+                        },
+                        {
+                            "name": "client_id",
+                            "value": "={{ $('Buscar Cliente en Supabase').item.json[0]?.id }}"
+                        },
+                        {
+                            "name": "conversacion_id",
+                            "value": "={{ $json.messageId }}"
+                        },
+                        {
+                            "name": "tipo_evento",
+                            "value": "mensaje"
+                        },
+                        {
+                            "name": "mensaje_usuario",
+                            "value": "={{ $json.message }}"
+                        },
+                        {
+                            "name": "respuesta_agente",
+                            "value": "={{ $('Generar Respuesta (OpenAI)').item.json.response || $('Generar Respuesta (OpenAI)').item.json.text || $('Generar Respuesta (OpenAI)').item.json.choices[0].message.content }}"
+                        },
+                        {
+                            "name": "metadata",
+                            "value": "={ \"contextUsed\": {{ JSON.stringify($('RAG - Consultar Contexto').item.json) }}, \"requiresHandoff\": {{ $('Detectar Handoff').item.json.requiresHandoff || false }}, \"whatsappMessageId\": \"{{ $json.messageId }}\", \"timestamp\": \"{{ $now }}\", \"business_context\": {{ JSON.stringify($('Enriquecer Contexto').item.json) }} }"
+                        }
+                    ]
+                },
+                "options": {}
+            },
+            "id": "log-message",
+            "name": "Registrar en agent_logs",
+            "type": "n8n-nodes-base.httpRequest",
+            "typeVersion": 4.1,
+            "position": [
+                1250,
+                300
+            ]
+        },
+        {
+            "parameters": {
+                "conditions": {
+                    "options": {
+                        "caseSensitive": true,
+                        "leftValue": "",
+                        "typeValidation": "strict"
+                    },
+                    "conditions": [
+                        {
+                            "id": "score-check",
+                            "leftValue": "={{ $('Buscar Cliente en Supabase').item.json[0]?.score_calificacion || 0 }}",
+                            "rightValue": 70,
+                            "operator": {
+                                "type": "number",
+                                "operation": "larger"
+                            }
+                        }
+                    ],
+                    "combinator": "and"
+                },
+                "options": {}
+            },
+            "id": "check-scoring",
+            "name": "Si Scoring > 70%",
+            "type": "n8n-nodes-base.if",
+            "typeVersion": 2,
+            "position": [
+                1450,
+                300
+            ]
+        },
+        {
+            "parameters": {
+                "url": "={{ $env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000' }}/api/mercadopago/create-payment",
+                "method": "POST",
+                "sendHeaders": true,
+                "headerParameters": {
+                    "parameters": [
+                        {
+                            "name": "Content-Type",
+                            "value": "application/json"
+                        }
+                    ]
+                },
+                "sendBody": true,
+                "contentType": "json",
+                "bodyParameters": {
+                    "parameters": [
+                        {
+                            "name": "userId",
+                            "value": "={{ $('Buscar Cliente en Supabase').item.json[0]?.user_id }}"
+                        },
+                        {
+                            "name": "clientId",
+                            "value": "={{ $('Buscar Cliente en Supabase').item.json[0]?.id }}"
+                        },
+                        {
+                            "name": "monto",
+                            "value": "=10000"
+                        },
+                        {
+                            "name": "descripcion",
+                            "value": "=Pago ROGERS IA - Servicio Premium"
+                        },
+                        {
+                            "name": "metadata",
+                            "value": "={ \"whatsappMessageId\": \"{{ $json.messageId }}\", \"scoring\": {{ $('Buscar Cliente en Supabase').item.json[0]?.score_calificacion }}, \"autoGenerated\": true }"
+                        }
+                    ]
+                },
+                "options": {}
+            },
+            "id": "generate-payment",
+            "name": "Generar Link de Pago",
+            "type": "n8n-nodes-base.httpRequest",
+            "typeVersion": 4.1,
+            "position": [
+                1650,
+                200
+            ]
+        },
+        {
+            "parameters": {
+                "url": "=https://graph.facebook.com/v18.0/{{ $env.WHATSAPP_PHONE_NUMBER_ID }}/messages",
+                "authentication": "genericCredentialType",
+                "genericAuthType": "httpHeaderAuth",
+                "sendHeaders": true,
+                "headerParameters": {
+                    "parameters": [
+                        {
+                            "name": "Authorization",
+                            "value": "Bearer {{ $env.WHATSAPP_ACCESS_TOKEN }}"
+                        }
+                    ]
+                },
+                "sendBody": true,
+                "contentType": "json",
+                "bodyParameters": {
+                    "parameters": [
+                        {
+                            "name": "messaging_product",
+                            "value": "whatsapp"
+                        },
+                        {
+                            "name": "to",
+                            "value": "={{ $json.from }}"
+                        },
+                        {
+                            "name": "type",
+                            "value": "text"
+                        },
+                        {
+                            "name": "text",
+                            "value": "={ \"body\": \"🎉 ¡Perfecto! Detectamos que estás muy interesado. Acá está tu link de pago:\\n\\n{{ $('Generar Link de Pago').item.json.paymentLink || $('Generar Link de Pago').item.json.link || $('Generar Link de Pago').item.json.init_point }}\\n\\n¡Gracias por confiar en ROGERS IA! 🚀\" }"
+                        }
+                    ]
+                },
+                "options": {}
+            },
+            "id": "send-payment-link",
+            "name": "Enviar Link por WhatsApp",
+            "type": "n8n-nodes-base.httpRequest",
+            "typeVersion": 4.1,
+            "position": [
+                1850,
+                200
+            ]
+        },
+        {
+            "parameters": {
+                "respondWith": "json",
+                "responseBody": "={{ { \"success\": true, \"messageProcessed\": true, \"responseSent\": true, \"paymentLinkGenerated\": {{ $('Generar Link de Pago').item ? true : false }}, \"scoring\": {{ $('Buscar Cliente en Supabase').item.json[0]?.score_calificacion || 0 }} } }}",
+                "options": {}
+            },
+            "id": "respond-success",
+            "name": "Responder - Éxito",
+            "type": "n8n-nodes-base.respondToWebhook",
+            "typeVersion": 1,
+            "position": [
+                2050,
+                300
+            ]
+        }
+    ],
+    "connections": {
+        "Webhook - Link (POST)": {
+            "main": [
+                [
+                    {
+                        "node": "Extraer Mensaje",
+                        "type": "main",
+                        "index": 0
+                    }
+                ]
+            ]
+        },
+        "Extraer Mensaje": {
+            "main": [
+                [
+                    {
+                        "node": "Enriquecer Contexto",
+                        "type": "main",
+                        "index": 0
+                    }
+                ]
+            ]
+        },
+        "Enriquecer Contexto": {
+            "main": [
+                [
+                    {
+                        "node": "Buscar Cliente en Supabase",
+                        "type": "main",
+                        "index": 0
+                    },
+                    {
+                        "node": "RAG - Consultar Contexto",
+                        "type": "main",
+                        "index": 0
+                    }
+                ]
+            ]
+        },
+        "Buscar Cliente en Supabase": {
+            "main": [
+                [
+                    {
+                        "node": "Generar Respuesta (OpenAI)",
+                        "type": "main",
+                        "index": 0
+                    }
+                ]
+            ]
+        },
+        "RAG - Consultar Contexto": {
+            "main": [
+                [
+                    {
+                        "node": "Generar Respuesta (OpenAI)",
+                        "type": "main",
+                        "index": 0
+                    }
+                ]
+            ]
+        },
+        "Generar Respuesta (OpenAI)": {
+            "main": [
+                [
+                    {
+                        "node": "Enviar por WhatsApp",
+                        "type": "main",
+                        "index": 0
+                    }
+                ]
+            ]
+        },
+        "Enviar por WhatsApp": {
+            "main": [
+                [
+                    {
+                        "node": "Detectar Handoff",
+                        "type": "main",
+                        "index": 0
+                    }
+                ]
+            ]
+        },
+        "Detectar Handoff": {
+            "main": [
+                [
+                    {
+                        "node": "Registrar en agent_logs",
+                        "type": "main",
+                        "index": 0
+                    }
+                ]
+            ]
+        },
+        "Registrar en agent_logs": {
+            "main": [
+                [
+                    {
+                        "node": "Si Scoring > 70%",
+                        "type": "main",
+                        "index": 0
+                    }
+                ]
+            ]
+        },
+        "Si Scoring > 70%": {
+            "main": [
+                [
+                    {
+                        "node": "Generar Link de Pago",
+                        "type": "main",
+                        "index": 0
+                    }
+                ],
+                [
+                    {
+                        "node": "Responder - Éxito",
+                        "type": "main",
+                        "index": 0
+                    }
+                ]
+            ]
+        },
+        "Generar Link de Pago": {
+            "main": [
+                [
+                    {
+                        "node": "Enviar Link por WhatsApp",
+                        "type": "main",
+                        "index": 0
+                    }
+                ]
+            ]
+        },
+        "Enviar Link por WhatsApp": {
+            "main": [
+                [
+                    {
+                        "node": "Responder - Éxito",
+                        "type": "main",
+                        "index": 0
+                    }
+                ]
+            ]
+        }
+    }
+}

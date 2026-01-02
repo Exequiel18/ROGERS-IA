@@ -1,0 +1,163 @@
+{
+  "timestamp": "2025-12-30T14:36:49.684Z",
+  "yourWorkflows": [
+    "Generador de flujo de trabajo de IA",
+    "Procesador de mensajes de WhatsApp - ROGERS IA"
+  ],
+  "foundWorkflows": [],
+  "missingWorkflows": [
+    {
+      "id": "cursor-code-supervisor",
+      "name": "Cursor Code Supervisor",
+      "description": "Supervisa código desde Cursor usando agentes MAS",
+      "priority": "high",
+      "triggers": [
+        "webhook"
+      ],
+      "requiredNodes": [
+        "webhook",
+        "ai-agent",
+        "rag-query",
+        "validators",
+        "respond"
+      ],
+      "workflowFile": "docs/n8n-workflows/cursor-code-supervisor-workflow.json",
+      "where": "Crear nuevo workflow"
+    },
+    {
+      "id": "whatsapp-message-processor",
+      "name": "WhatsApp Message Processor",
+      "description": "Procesa mensajes de WhatsApp y responde usando RAG",
+      "priority": "high",
+      "triggers": [
+        "webhook"
+      ],
+      "requiredNodes": [
+        "webhook",
+        "extract-message",
+        "find-client",
+        "rag-query",
+        "openai",
+        "send-whatsapp",
+        "log"
+      ],
+      "workflowFile": "docs/n8n-workflows/whatsapp-message-processor-workflow.json",
+      "where": "Crear nuevo workflow"
+    },
+    {
+      "id": "payment-link-generator",
+      "name": "Payment Link Generator",
+      "description": "Genera links de pago cuando se detecta intención (>70% scoring)",
+      "priority": "high",
+      "triggers": [
+        "webhook"
+      ],
+      "requiredNodes": [
+        "webhook",
+        "check-scoring",
+        "generate-payment",
+        "send-whatsapp"
+      ],
+      "workflowFile": "docs/n8n-workflows/payment-link-generator-workflow.json",
+      "where": "Crear nuevo workflow"
+    },
+    {
+      "id": "kill-criteria-validator",
+      "name": "Kill Criteria Validator",
+      "description": "Valida Kill Criteria y descarta leads muertos",
+      "priority": "medium",
+      "triggers": [
+        "cron"
+      ],
+      "schedule": "0 0 * * *",
+      "requiredNodes": [
+        "cron",
+        "validate-leads",
+        "discard-dead",
+        "update-segments"
+      ],
+      "workflowFile": "docs/n8n-workflows/kill-criteria-validator-workflow.json",
+      "where": "Crear nuevo workflow"
+    },
+    {
+      "id": "dfe-compliance-monitor",
+      "name": "DFE Compliance Monitor",
+      "description": "Monitorea Domicilio Fiscal Electrónico y envía alertas",
+      "priority": "medium",
+      "triggers": [
+        "cron"
+      ],
+      "schedule": "0 10 * * 1",
+      "requiredNodes": [
+        "cron",
+        "check-dfe",
+        "send-alerts"
+      ],
+      "workflowFile": "docs/n8n-workflows/dfe-compliance-monitor-workflow.json",
+      "where": "Crear nuevo workflow"
+    },
+    {
+      "id": "weekly-roi-report",
+      "name": "Weekly ROI Report",
+      "description": "Genera y envía reporte de ROI semanal",
+      "priority": "medium",
+      "triggers": [
+        "cron"
+      ],
+      "schedule": "0 9 * * 1",
+      "requiredNodes": [
+        "cron",
+        "calculate-roi",
+        "generate-report",
+        "send-email"
+      ],
+      "workflowFile": "docs/n8n-workflows/weekly-roi-report-workflow.json",
+      "where": "Crear nuevo workflow"
+    },
+    {
+      "id": "onboarding-automation",
+      "name": "Onboarding Automation",
+      "description": "Automatiza onboarding de nuevos usuarios (TTFV < 3 min)",
+      "priority": "low",
+      "triggers": [
+        "webhook"
+      ],
+      "requiredNodes": [
+        "webhook",
+        "detect-business",
+        "configure-whatsapp",
+        "first-victory"
+      ],
+      "workflowFile": "docs/n8n-workflows/onboarding-automation-workflow.json",
+      "where": "Crear nuevo workflow"
+    },
+    {
+      "id": "focus-sprint-manager",
+      "name": "Focus Sprint Manager",
+      "description": "Gestiona Focus Sprints (50 min trabajo, 10 min descanso)",
+      "priority": "low",
+      "triggers": [
+        "webhook",
+        "cron"
+      ],
+      "requiredNodes": [
+        "webhook",
+        "start-sprint",
+        "block-distractions"
+      ],
+      "workflowFile": "docs/n8n-workflows/focus-sprint-manager-workflow.json",
+      "where": "Crear nuevo workflow"
+    }
+  ],
+  "missingNodes": [],
+  "recommendations": [
+    "Crear workflow: Cursor Code Supervisor (high priority)",
+    "Crear workflow: WhatsApp Message Processor (high priority)",
+    "Crear workflow: Payment Link Generator (high priority)",
+    "Crear workflow: Kill Criteria Validator (medium priority)",
+    "Crear workflow: DFE Compliance Monitor (medium priority)",
+    "Crear workflow: Weekly ROI Report (medium priority)",
+    "Crear workflow: Onboarding Automation (low priority)",
+    "Crear workflow: Focus Sprint Manager (low priority)"
+  ]
+}

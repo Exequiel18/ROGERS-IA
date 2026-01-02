@@ -1,0 +1,210 @@
+{
+    "name": "MCP Validation Server",
+    "nodes": [
+        {
+            "parameters": {
+                "httpMethod": "POST",
+                "path": "mcp/validate-payment",
+                "responseMode": "responseNode",
+                "options": {}
+            },
+            "id": "webhook-trigger",
+            "name": "Webhook Trigger",
+            "type": "n8n-nodes-base.webhook",
+            "typeVersion": 1,
+            "position": [
+                250,
+                300
+            ]
+        },
+        {
+            "parameters": {
+                "functionCode": "// Extract input\nconst { monto, userId } = $json.body;\n\n// Validate inputs\nif (!monto || !userId) {\n  return {\n    json: {\n      error: 'Missing required fields: monto, userId',\n      valid: false\n    }\n  };\n}\n\n// Pass to next node\nreturn {\n  json: {\n    monto,\n    userId,\n    timestamp: new Date().toISOString()\n  }\n};"
+            },
+            "id": "validate-input",
+            "name": "Validate Input",
+            "type": "n8n-nodes-base.code",
+            "typeVersion": 2,
+            "position": [
+                450,
+                300
+            ]
+        },
+        {
+            "parameters": {
+                "url": "={{ $env.NEXT_PUBLIC_SUPABASE_URL }}/rest/v1/rpc/match_knowledge",
+                "authentication": "genericCredentialType",
+                "genericAuthType": "httpHeaderAuth",
+                "sendHeaders": true,
+                "headerParameters": {
+                    "parameters": [
+                        {
+                            "name": "apikey",
+                            "value": "={{ $env.NEXT_PUBLIC_SUPABASE_ANON_KEY }}"
+                        },
+                        {
+                            "name": "Authorization",
+                            "value": "Bearer {{ $env.NEXT_PUBLIC_SUPABASE_ANON_KEY }}"
+                        }
+                    ]
+                },
+                "sendBody": true,
+                "bodyParameters": {
+                    "parameters": [
+                        {
+                            "name": "query_text",
+                            "value": "proteccion margen mercadopago comision"
+                        },
+                        {
+                            "name": "match_threshold",
+                            "value": "0.8"
+                        },
+                        {
+                            "name": "match_count",
+                            "value": "3"
+                        }
+                    ]
+                },
+                "options": {
+                    "timeout": 360
+                }
+            },
+            "id": "rag-query",
+            "name": "RAG - Consultar Reglas ROI",
+            "type": "n8n-nodes-base.httpRequest",
+            "typeVersion": 4.1,
+            "position": [
+                650,
+                300
+            ]
+        },
+        {
+            "parameters": {
+                "functionCode": "const monto = $('Validate Input').item.json.monto;\nconst MERCADOPAGO_COMMISSION = 0.035;\n\n// Calculate net amount\nconst comisionMP = monto * MERCADOPAGO_COMMISSION;\nconst montoNeto = monto - comisionMP;\n\n// Validate margin protection\nif (montoNeto >= monto) {\n  throw new Error('CRÍTICO: No se restó comisión MercadoPago');\n}\n\nreturn {\n  json: {\n    monto_bruto: monto,\n    comision_mp: comisionMP,\n    monto_neto: montoNeto,\n    margin_protected: true,\n    validation_passed: true,\n    timestamp: new Date().toISOString()\n  }\n};"
+            },
+            "id": "calculate-margin",
+            "name": "Calculate & Validate Margin",
+            "type": "n8n-nodes-base.code",
+            "typeVersion": 2,
+            "position": [
+                850,
+                300
+            ]
+        },
+        {
+            "parameters": {
+                "respondWith": "json",
+                "responseBody": "={{ JSON.stringify($json) }}",
+                "options": {
+                    "responseHeaders": {
+                        "entries": [
+                            {
+                                "name": "Content-Type",
+                                "value": "application/json"
+                            }
+                        ]
+                    }
+                }
+            },
+            "id": "respond-success",
+            "name": "Respond Success",
+            "type": "n8n-nodes-base.respondToWebhook",
+            "typeVersion": 1,
+            "position": [
+                1050,
+                300
+            ]
+        },
+        {
+            "parameters": {
+                "respondWith": "json",
+                "responseBody": "={{ JSON.stringify({ error: $json.error || 'Validation failed', valid: false }) }}",
+                "options": {
+                    "responseCode": 400,
+                    "responseHeaders": {
+                        "entries": [
+                            {
+                                "name": "Content-Type",
+                                "value": "application/json"
+                            }
+                        ]
+                    }
+                }
+            },
+            "id": "respond-error",
+            "name": "Respond Error",
+            "type": "n8n-nodes-base.respondToWebhook",
+            "typeVersion": 1,
+            "position": [
+                1050,
+                500
+            ]
+        }
+    ],
+    "connections": {
+        "Webhook Trigger": {
+            "main": [
+                [
+                    {
+                        "node": "Validate Input",
+                        "type": "main",
+                        "index": 0
+                    }
+                ]
+            ]
+        },
+        "Validate Input": {
+            "main": [
+                [
+                    {
+                        "node": "RAG - Consultar Reglas ROI",
+                        "type": "main",
+                        "index": 0
+                    }
+                ]
+            ]
+        },
+        "RAG - Consultar Reglas ROI": {
+            "main": [
+                [
+                    {
+                        "node": "Calculate & Validate Margin",
+                        "type": "main",
+                        "index": 0
+                    }
+                ]
+            ]
+        },
+        "Calculate & Validate Margin": {
+            "main": [
+                [
+                    {
+                        "node": "Respond Success",
+                        "type": "main",
+                        "index": 0
+                    }
+                ]
+            ]
+        }
+    },
+    "settings": {
+        "executionOrder": "v1",
+        "saveManualExecutions": true,
+        "callerPolicy": "workflowsFromSameOwner",
+        "errorWorkflow": "respond-error"
+    },
+    "staticData": null,
+    "tags": [
+        {
+            "name": "MCP",
+            "id": "mcp-server"
+        },
+        {
+            "name": "Validation",
+            "id": "validation"
+        }
+    ],
+    "meta": {
+        "instanceId": "rogers-ia-mcp-server"
+    }
+}

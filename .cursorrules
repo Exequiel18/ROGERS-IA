@@ -1,0 +1,86 @@
+# REGLAS DE DESARROLLO - ROGERS IA
+# Método BMAD - Estricto + Higiene Digital
+
+## REGLA #1: LÍMITE DE LÍNEAS (CRÍTICO)
+- NINGÚN archivo puede superar las 500 líneas de código
+- Si un archivo alcanza 400 líneas, DEBES fracturarlo en submódulos
+- Cada módulo debe tener una responsabilidad única (SRP)
+
+## REGLA #2: ARQUITECTURA src/
+- TODO el código debe vivir dentro de /src
+- Estructura: src/app, src/components, src/lib, src/types
+- NUNCA crear archivos en la raíz excepto configuraciones
+
+## REGLA #3: MODULARIDAD
+- Componentes React: máximo 300 líneas
+- Utilidades/lib: máximo 400 líneas
+- Types: máximo 200 líneas por archivo
+- Si un componente crece, extraer lógica a hooks o utils
+
+## REGLA #4: PLANIFICACIÓN 80/20
+- Antes de crear archivos nuevos, explicar la estructura
+- Documentar decisiones arquitectónicas
+- Mantener README_TECNICO.md actualizado
+
+## REGLA #5: STACK TÉCNICO
+- Next.js 14+ (App Router)
+- TypeScript estricto
+- Tailwind CSS para estilos
+- Supabase para Database/Auth/Vectors
+- n8n para orquestación
+
+## REGLA #6: COMPLIANCE ARGENTINA
+- Siempre considerar ARS (Mercado Pago)
+- Validar AFIP/ARCA (RG 4290/91)
+- Protección de datos (Ley 25.326)
+
+## REGLA #7: TTFV < 3 MINUTOS (CRÍTICO)
+- Onboarding debe completarse en menos de 3 minutos
+- Detección automática de rubro del negocio
+- Configuración de WhatsApp con un solo clic
+- Primera victoria (link de pago) debe ocurrir antes de 3 minutos
+- Implementar confetti y mensaje de éxito en primera victoria
+
+## REGLA #8: CÓDIGO LIMPIO
+- TypeScript estricto (no any)
+- Nombres descriptivos en español para variables de negocio
+- Comentarios en español
+- Formato consistente (Prettier)
+- **Al proponer cambios, usar siempre `// ... existing code ...` para mantener ediciones minimalistas**
+
+## REGLA #9: REGLA DE LOS 3 INTENTOS (CRÍTICO)
+- Si fallás al corregir un error de linter 3 veces, DETENETE
+- NO entres en bucles infinitos
+- Preguntar al usuario qué hacer después del 3er intento fallido
+
+## REGLA #10: ESTILO VISUAL ARGENTINA 2025
+- Usar grises profundos (#121212) en lugar de negro puro (#000000)
+- Evitar fatiga visual del usuario estresado
+- Todos los fondos oscuros deben usar #121212 o variaciones cercanas
+- Aplicar en: backgrounds, cards, modals, sidebars
+
+## REGLA #11: ACCESIBILIDAD (CRÍTICO)
+- Todos los botones de acción deben tener tamaño mínimo de 48x48dp (12x12 en Tailwind)
+- Botones críticos (generar pago, confirmar) deben ser aún más grandes
+- Asegurar que Eric pueda facturar rápido incluso en movimiento
+
+## REGLA #12: MURO DE HIERRO (Focus Sprint)
+- Implementar temporizador Pomodoro avanzado: 50 minutos de enfoque, 10 de descanso
+- Antes de iniciar sprint, exigir confirmación visual de que el teléfono está en otra habitación
+- Recuperar 26% de productividad individual (ciencia UC Berkeley)
+
+## REGLA #13: TESTING
+- Cada feature debe tener tests básicos
+- Validar integraciones críticas (Supabase, Mercado Pago)
+
+## REGLA #14: DEPLOYMENT
+- Configurado para Vercel
+- Variables de entorno documentadas
+- Build sin errores
+
+
+
+
+
+
+

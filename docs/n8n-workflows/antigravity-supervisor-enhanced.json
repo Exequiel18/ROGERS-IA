@@ -1,0 +1,328 @@
+{
+    "name": "Antigravity Supervisor - Director de Vuelo",
+    "nodes": [
+        {
+            "parameters": {
+                "httpMethod": "POST",
+                "path": "antigravity-supervisor",
+                "responseMode": "responseNode",
+                "options": {}
+            },
+            "id": "webhook-antigravity",
+            "name": "Webhook - Cursor Code",
+            "type": "n8n-nodes-base.webhook",
+            "typeVersion": 1,
+            "position": [
+                250,
+                400
+            ],
+            "webhookId": "antigravity-supervisor"
+        },
+        {
+            "parameters": {
+                "url": "={{ $env.NEXT_PUBLIC_SUPABASE_URL }}/rest/v1/knowledge_base",
+                "method": "GET",
+                "sendHeaders": true,
+                "headerParameters": {
+                    "parameters": [
+                        {
+                            "name": "apikey",
+                            "value": "={{ $env.NEXT_PUBLIC_SUPABASE_ANON_KEY }}"
+                        },
+                        {
+                            "name": "Authorization",
+                            "value": "Bearer {{ $env.NEXT_PUBLIC_SUPABASE_ANON_KEY }}"
+                        }
+                    ]
+                },
+                "sendQuery": true,
+                "queryParameters": {
+                    "parameters": [
+                        {
+                            "name": "tipo",
+                            "value": "eq.politica"
+                        },
+                        {
+                            "name": "activo",
+                            "value": "eq.true"
+                        },
+                        {
+                            "name": "select",
+                            "value": "id,contenido,metadata,tipo,categoria"
+                        },
+                        {
+                            "name": "limit",
+                            "value": "10"
+                        }
+                    ]
+                },
+                "options": {}
+            },
+            "id": "rag-query",
+            "name": "RAG - Consultar Reglas FOCO+",
+            "type": "n8n-nodes-base.httpRequest",
+            "typeVersion": 4.1,
+            "position": [
+                650,
+                400
+            ],
+            "notes": "Consulta Knowledge Base con reglas de supervivencia"
+        },
+        {
+            "parameters": {
+                "jsCode": "// WIZARD FISCAL: Validar protección de margen\n\nconst code = $input.item.json.body?.code || '';\nconst filePath = $input.item.json.body?.filePath || '';\n\n// Detectar si el código maneja pagos/ROI\nconst hasPaymentLogic = /mercadopago|payment|pago|roi|ingreso|venta/i.test(code);\n\n// Detectar si resta comisiones\nconst hasCommissionDeduction = /0\\.035|3\\.5.*%|comision.*mercado.*pago/i.test(code) || \n                               /\\*\\s*\\(1\\s*-\\s*0\\.035\\)/i.test(code);\n\n// Detectar cálculos incorrectos\nconst hasIncorrectROI = /roi\\s*=\\s*venta.*-\\s*costo/i.test(code) && !hasCommissionDeduction;\n\nconst issue = hasPaymentLogic && !hasCommissionDeduction \n  ? 'CRÍTICO: Cálculo de ROI sin restar comisión Mercado Pago (3.5%)'\n  : null;\n\nconst approved = !issue;\n\nreturn {\n  json: {\n    agent: 'wizard_fiscal',\n    hasPaymentLogic,\n    hasCommissionDeduction,\n    hasIncorrectROI,\n    issue,\n    approved,\n    severity: issue ? 'critical' : 'none',\n    recommendation: issue ? 'Agregar: const comisionMP = monto * 0.035; const neto = monto - comisionMP;' : null\n  }\n};"
+            },
+            "id": "agent-wizard-fiscal",
+            "name": "Agente: Wizard Fiscal",
+            "type": "n8n-nodes-base.code",
+            "typeVersion": 2,
+            "position": [
+                850,
+                200
+            ],
+            "notes": "Valida protección de margen (comisión MP 3.5%)"
+        },
+        {
+            "parameters": {
+                "jsCode": "// VIGILANTE UX: Validar accesibilidad de guerrilla\n\nconst code = $input.item.json.body?.code || '';\n\nconst issues = [];\nlet approved = true;\n\n// Regla 1: No negro puro (#000000)\nif (/#000000|#000(?![0-9a-f])|rgb\\(0,\\s*0,\\s*0\\)|bg-black/i.test(code)) {\n  issues.push('CRÍTICO: Uso de negro puro detectado. Usar #121212 para evitar fatiga visual');\n  approved = false;\n}\n\n// Regla 2: Botones mínimo 56dp (h-14 en Tailwind)\nconst hasButtons = /<button|Button|type=[\"']button/i.test(code);\nif (hasButtons) {\n  // Buscar botones con tamaño insuficiente\n  const hasSmallButtons = /h-10|h-12|w-10|w-12|min-h-10|min-h-12/i.test(code);\n  const hasCorrectSize = /h-14|w-14|min-h-14|min-h-\\[56px\\]/i.test(code);\n  \n  if (hasSmallButtons && !hasCorrectSize) {\n    issues.push('ALTO: Botones < 56dp detectados. Usar h-14/w-14 para accesibilidad');\n    approved = false;\n  }\n}\n\n// Regla 3: Formularios largos (anti-TTFV)\nconst inputCount = (code.match(/<input|<Input/gi) || []).length;\nif (inputCount > 5) {\n  issues.push('MEDIO: Formulario con >5 campos. Riesgo de TTFV >3min');\n  // No bloquea, solo advierte\n}\n\nreturn {\n  json: {\n    agent: 'vigilante_ux',\n    hasBlackColor: /#000000/.test(code),\n    hasSmallButtons,\n    inputCount,\n    issues,\n    approved,\n    severity: approved ? 'none' : 'high'\n  }\n};"
+            },
+            "id": "agent-vigilante-ux",
+            "name": "Agente: Vigilante UX",
+            "type": "n8n-nodes-base.code",
+            "typeVersion": 2,
+            "position": [
+                850,
+                400
+            ],
+            "notes": "Valida UX: 56dp buttons, no #000000, TTFV<3min"
+        },
+        {
+            "parameters": {
+                "jsCode": "// GUARDIÁN ARQUITECTURA: Validar BMAD\n\nconst code = $input.item.json.body?.code || '';\nconst filePath = $input.item.json.body?.filePath || '';\n\nconst issues = [];\nlet approved = true;\n\n// Regla 1: Límite 500 líneas\nconst lineCount = code.split('\\n').length;\nif (lineCount > 500) {\n  issues.push(`CRÍTICO: Archivo supera 500 líneas (${lineCount}). Fracturar en submódulos`);\n  approved = false;\n}\n\n// Regla 2: Estructura /src\nif (filePath && !filePath.startsWith('/src') && !filePath.startsWith('src/')) {\n  issues.push('MEDIO: Archivo fuera de /src. Mover a estructura correcta');\n}\n\n// Regla 3: Uso de 'any'\nconst anyCount = (code.match(/:\\s*any\\b/g) || []).length;\nif (anyCount > 3) {\n  issues.push(`MEDIO: Exceso de 'any' detectado (${anyCount}). Usar tipos específicos`);\n}\n\n// Regla 4: Funciones muy largas\nconst functionMatches = code.matchAll(/function\\s+\\w+[^{]*\\{([^}]+)\\}/g);\nlet longFunctionCount = 0;\nfor (const match of functionMatches) {\n  const funcLines = match[1].split('\\n').length;\n  if (funcLines > 100) {\n    longFunctionCount++;\n  }\n}\n\nif (longFunctionCount > 0) {\n  issues.push(`MEDIO: ${longFunctionCount} función(es) >100 líneas. Refactorizar`);\n}\n\nreturn {\n  json: {\n    agent: 'guardian_arquitectura',\n    lineCount,\n    anyCount,\n    longFunctionCount,\n    inSrcFolder: filePath.startsWith('/src') || filePath.startsWith('src/'),\n    issues,\n    approved,\n    severity: approved ? 'none' : 'high'\n  }\n};"
+            },
+            "id": "agent-guardian-arquitectura",
+            "name": "Agente: Guardián Arquitectura",
+            "type": "n8n-nodes-base.code",
+            "typeVersion": 2,
+            "position": [
+                850,
+                600
+            ],
+            "notes": "Valida BMAD: 500 líneas max, estructura /src"
+        },
+        {
+            "parameters": {
+                "mode": "combine",
+                "combinationMode": "merge",
+                "options": {}
+            },
+            "id": "merge-agents",
+            "name": "Combinar Agentes",
+            "type": "n8n-nodes-base.merge",
+            "typeVersion": 2.1,
+            "position": [
+                1050,
+                400
+            ]
+        },
+        {
+            "parameters": {
+                "jsCode": "// DECISIÓN BINARIA: Aprobado o Rechazado\n\nconst items = $input.all();\n\nconst fiscal = items.find(i => i.json.agent === 'wizard_fiscal')?.json || {};\nconst ux = items.find(i => i.json.agent === 'vigilante_ux')?.json || {};\nconst arquitectura = items.find(i => i.json.agent === 'guardian_arquitectura')?.json || {};\n\n// El código está aprobado solo si TODOS los agentes aprueban\nconst approved = fiscal.approved && ux.approved && arquitectura.approved;\n\n// Recopilar issues críticos\nconst criticalIssues = [];\nif (fiscal.issue) criticalIssues.push(fiscal.issue);\nif (ux.issues) criticalIssues.push(...ux.issues.filter(i => i.includes('CRÍTICO')));\nif (arquitectura.issues) criticalIssues.push(...arquitectura.issues.filter(i => i.includes('CRÍTICO')));\n\n// Recopilar warnings\nconst warnings = [];\nif (ux.issues) warnings.push(...ux.issues.filter(i => !i.includes('CRÍTICO')));\nif (arquitectura.issues) warnings.push(...arquitectura.issues.filter(i => !i.includes('CRÍTICO')));\n\nreturn {\n  json: {\n    approved,\n    verdict: approved ? 'approved' : 'rejected',\n    message: approved \n      ? '✅ Código aprobado. Cumple reglas de supervivencia FOCO+' \n      : '❌ Código rechazado. Viola reglas críticas',\n    agents: {\n      wizard_fiscal: {\n        approved: fiscal.approved,\n        issues: fiscal.issue ? [fiscal.issue] : [],\n        recommendation: fiscal.recommendation\n      },\n      vigilante_ux: {\n        approved: ux.approved,\n        issues: ux.issues || []\n      },\n      guardian_arquitectura: {\n        approved: arquitectura.approved,\n        issues: arquitectura.issues || []\n      }\n    },\n    criticalIssues,\n    warnings,\n    timestamp: new Date().toISOString(),\n    director: 'Antigravity - Director de Vuelo'\n  }\n};"
+            },
+            "id": "decision-binaria",
+            "name": "Decisión Binaria",
+            "type": "n8n-nodes-base.code",
+            "typeVersion": 2,
+            "position": [
+                1250,
+                400
+            ],
+            "notes": "Veredicto final: Aprobado/Rechazado"
+        },
+        {
+            "parameters": {
+                "url": "={{ $env.NEXT_PUBLIC_SUPABASE_URL }}/rest/v1/agent_logs",
+                "method": "POST",
+                "sendHeaders": true,
+                "headerParameters": {
+                    "parameters": [
+                        {
+                            "name": "apikey",
+                            "value": "={{ $env.NEXT_PUBLIC_SUPABASE_ANON_KEY }}"
+                        },
+                        {
+                            "name": "Authorization",
+                            "value": "Bearer {{ $env.NEXT_PUBLIC_SUPABASE_ANON_KEY }}"
+                        },
+                        {
+                            "name": "Content-Type",
+                            "value": "application/json"
+                        },
+                        {
+                            "name": "Prefer",
+                            "value": "return=representation"
+                        }
+                    ]
+                },
+                "sendBody": true,
+                "bodyParameters": {
+                    "parameters": [
+                        {
+                            "name": "user_id",
+                            "value": "00000000-0000-0000-0000-000000000000"
+                        },
+                        {
+                            "name": "tipo_evento",
+                            "value": "supervision"
+                        },
+                        {
+                            "name": "metadata",
+                            "value": "={{ JSON.stringify($json) }}"
+                        }
+                    ]
+                },
+                "options": {}
+            },
+            "id": "log-supervision",
+            "name": "Registrar en agent_logs",
+            "type": "n8n-nodes-base.httpRequest",
+            "typeVersion": 4.1,
+            "position": [
+                1450,
+                400
+            ],
+            "notes": "Auditoría de supervisiones"
+        },
+        {
+            "parameters": {
+                "respondWith": "json",
+                "responseBody": "={{ JSON.stringify($json, null, 2) }}",
+                "options": {
+                    "responseHeaders": {
+                        "entries": [
+                            {
+                                "name": "Content-Type",
+                                "value": "application/json"
+                            }
+                        ]
+                    }
+                }
+            },
+            "id": "respond-webhook",
+            "name": "Responder a Cursor",
+            "type": "n8n-nodes-base.respondToWebhook",
+            "typeVersion": 1,
+            "position": [
+                1650,
+                400
+            ]
+        }
+    ],
+    "connections": {
+        "Webhook - Cursor Code": {
+            "main": [
+                [
+                    {
+                        "node": "RAG - Consultar Reglas FOCO+",
+                        "type": "main",
+                        "index": 0
+                    },
+                    {
+                        "node": "Agente: Wizard Fiscal",
+                        "type": "main",
+                        "index": 0
+                    },
+                    {
+                        "node": "Agente: Vigilante UX",
+                        "type": "main",
+                        "index": 0
+                    },
+                    {
+                        "node": "Agente: Guardián Arquitectura",
+                        "type": "main",
+                        "index": 0
+                    }
+                ]
+            ]
+        },
+        "Agente: Wizard Fiscal": {
+            "main": [
+                [
+                    {
+                        "node": "Combinar Agentes",
+                        "type": "main",
+                        "index": 0
+                    }
+                ]
+            ]
+        },
+        "Agente: Vigilante UX": {
+            "main": [
+                [
+                    {
+                        "node": "Combinar Agentes",
+                        "type": "main",
+                        "index": 1
+                    }
+                ]
+            ]
+        },
+        "Agente: Guardián Arquitectura": {
+            "main": [
+                [
+                    {
+                        "node": "Combinar Agentes",
+                        "type": "main",
+                        "index": 2
+                    }
+                ]
+            ]
+        },
+        "Combinar Agentes": {
+            "main": [
+                [
+                    {
+                        "node": "Decisión Binaria",
+                        "type": "main",
+                        "index": 0
+                    }
+                ]
+            ]
+        },
+        "Decisión Binaria": {
+            "main": [
+                [
+                    {
+                        "node": "Registrar en agent_logs",
+                        "type": "main",
+                        "index": 0
+                    }
+                ]
+            ]
+        },
+        "Registrar en agent_logs": {
+            "main": [
+                [
+                    {
+                        "node": "Responder a Cursor",
+                        "type": "main",
+                        "index": 0
+                    }
+                ]
+            ]
+        }
+    },
+    "pinData": {},
+    "settings": {
+        "executionOrder": "v1"
+    },
+    "staticData": null,
+    "tags": [
+        "antigravity",
+        "supervision",
+        "foco+"
+    ],
+    "triggerCount": 1,
+    "updatedAt": "2025-12-30T00:00:00.000Z",
+    "versionId": "2.0"
+}

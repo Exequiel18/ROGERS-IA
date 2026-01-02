@@ -1,0 +1,284 @@
+{
+  "name": "Cursor Code Supervisor - MAS",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "cursor-supervisor",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "webhook-cursor",
+      "name": "Webhook - Cursor",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 1,
+      "position": [250, 300],
+      "webhookId": "cursor-supervisor"
+    },
+    {
+      "parameters": {
+        "model": "gpt-4o",
+        "options": {
+          "temperature": 0.3,
+          "maxTokens": 2000
+        },
+        "messages": {
+          "values": [
+            {
+              "role": "system",
+              "content": "Eres el Supervisor Principal de Código para FOCO+. Coordinas tres agentes especializados:\n\n1. **Agente de Arquitectura**: Verifica reglas BMAD (máximo 500 líneas, modularidad, SRP)\n2. **Agente Fiscal**: Valida lógica de cobros (comisión Mercado Pago 3.5%), compliance AFIP/ARCA\n3. **Agente UX**: Valida accesibilidad (botones 48dp mínimo), no usar negro puro (#000000)\n\nAnaliza el código recibido y delega a los agentes especializados. Devuelve un veredicto: 'approved', 'rejected', o 'warning' con explicación técnica."
+            },
+            {
+              "role": "user",
+              "content": "Código a supervisar:\n{{ $json.body.code }}\n\nRuta del archivo: {{ $json.body.filePath || 'N/A' }}\n\nAcción: {{ $json.body.context?.action || 'save' }}"
+            }
+          ]
+        }
+      },
+      "id": "ai-supervisor",
+      "name": "AI Supervisor Principal",
+      "type": "@n8n/n8n-nodes-langchain.openAi",
+      "typeVersion": 1,
+      "position": [450, 300]
+    },
+    {
+      "parameters": {
+        "url": "={{ $env.NEXT_PUBLIC_SUPABASE_URL || 'https://your-project.supabase.co' }}/rest/v1/knowledge_base",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "apikey",
+              "value": "={{ $env.NEXT_PUBLIC_SUPABASE_ANON_KEY }}"
+            },
+            {
+              "name": "Authorization",
+              "value": "Bearer {{ $env.NEXT_PUBLIC_SUPABASE_ANON_KEY }}"
+            }
+          ]
+        },
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "tipo",
+              "value": "eq.politica"
+            },
+            {
+              "name": "select",
+              "value": "contenido,metadata,tipo"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "rag-supabase",
+      "name": "RAG - Consultar Reglas",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [450, 500]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Validador: No usar negro puro (#000000)\nconst code = $input.item.json.body?.code || '';\nconst hasBlack = code.includes('#000000') || code.includes('rgb(0,0,0)');\n\nreturn {\n  json: {\n    hasBlack,\n    issue: hasBlack ? 'Uso de negro puro detectado. Usar #121212' : null,\n    approved: !hasBlack\n  }\n};"
+      },
+      "id": "validator-black",
+      "name": "Validador - Negro Puro",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [650, 200]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Validador: Límite de líneas (500)\nconst code = $input.item.json.body?.code || '';\nconst lines = code.split('\\n').length;\nconst exceeds = lines > 500;\n\nreturn {\n  json: {\n    lineCount: lines,\n    exceeds,\n    issue: exceeds ? `Archivo supera 500 líneas (${lines}). Fracturar en submódulos.` : null,\n    approved: !exceeds\n  }\n};"
+      },
+      "id": "validator-lines",
+      "name": "Validador - Límite Líneas",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [650, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Validador: Comisión Mercado Pago (3.5%)\nconst code = $input.item.json.body?.code || '';\nconst hasPayment = code.includes('mercadopago') || code.includes('payment') || code.includes('pago');\nconst hasCommission = /\\*?\\s*0?\\.?035|3\\.5\\s*\\/\\s*100|comision.*3\\.5/i.test(code);\n\nconst issue = hasPayment && !hasCommission ? 'Cálculo sin restar comisión Mercado Pago (3.5%)' : null;\n\nreturn {\n  json: {\n    hasPayment,\n    hasCommission,\n    issue,\n    approved: !issue\n  }\n};"
+      },
+      "id": "validator-commission",
+      "name": "Validador - Comisión MP",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [650, 400]
+    },
+    {
+      "parameters": {
+        "mode": "combine",
+        "combinationMode": "merge",
+        "options": {}
+      },
+      "id": "merge-validations",
+      "name": "Combinar Validaciones",
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 2.1,
+      "position": [850, 300]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "approved-check",
+              "leftValue": "={{ $json.approved }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "equal"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "if-approved",
+      "name": "Si Aprobado",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [1050, 300]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { \"approved\": true, \"verdict\": \"approved\", \"message\": \"Código aprobado por agentes supervisores\", \"validations\": $json } }}",
+        "options": {}
+      },
+      "id": "respond-approved",
+      "name": "Responder - Aprobado",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1,
+      "position": [1250, 200]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { \"approved\": false, \"verdict\": \"rejected\", \"message\": \"Código rechazado por agentes supervisores\", \"issues\": $json, \"criticalIssues\": $json.issue ? [$json.issue] : [] } }}",
+        "options": {}
+      },
+      "id": "respond-rejected",
+      "name": "Responder - Rechazado",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1,
+      "position": [1250, 400]
+    }
+  ],
+  "connections": {
+    "Webhook - Cursor": {
+      "main": [
+        [
+          {
+            "node": "AI Supervisor Principal",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "RAG - Consultar Reglas",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Validador - Negro Puro",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Validador - Límite Líneas",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Validador - Comisión MP",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Combinar Validaciones": {
+      "main": [
+        [
+          {
+            "node": "Si Aprobado",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Si Aprobado": {
+      "main": [
+        [
+          {
+            "node": "Responder - Aprobado",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Responder - Rechazado",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validador - Negro Puro": {
+      "main": [
+        [
+          {
+            "node": "Combinar Validaciones",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validador - Límite Líneas": {
+      "main": [
+        [
+          {
+            "node": "Combinar Validaciones",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validador - Comisión MP": {
+      "main": [
+        [
+          {
+            "node": "Combinar Validaciones",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {},
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "staticData": null,
+  "tags": [],
+  "triggerCount": 1,
+  "updatedAt": "2025-01-27T00:00:00.000Z",
+  "versionId": "1"
+}
+

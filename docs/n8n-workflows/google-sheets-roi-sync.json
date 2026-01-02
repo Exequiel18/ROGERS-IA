@@ -1,0 +1,184 @@
+{
+    "name": "Google Sheets ROI Sync - ROGERS IA",
+    "nodes": [
+        {
+            "parameters": {
+                "httpMethod": "POST",
+                "path": "google-sheets-roi-sync",
+                "responseMode": "onReceived",
+                "options": {}
+            },
+            "id": "webhook-trigger",
+            "name": "Webhook Trigger",
+            "type": "n8n-nodes-base.webhook",
+            "typeVersion": 1,
+            "position": [
+                250,
+                300
+            ],
+            "webhookId": "google-sheets-roi-sync"
+        },
+        {
+            "parameters": {
+                "url": "https://phcfmhxlixdogveondji.supabase.co/rest/v1/clients",
+                "authentication": "genericCredentialType",
+                "genericAuthType": "httpHeaderAuth",
+                "sendHeaders": true,
+                "headerParameters": {
+                    "parameters": [
+                        {
+                            "name": "apikey",
+                            "value": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InBoY2ZtaHhsaXhkb2d2ZW9uZGppIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NjQ1ODYwNzcsImV4cCI6MjA4MDE2MjA3N30.YMHYRA16QOt2pBRpx09EpfIEw5uCKdLA7RqAbrASmy8"
+                        },
+                        {
+                            "name": "Authorization",
+                            "value": "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InBoY2ZtaHhsaXhkb2d2ZW9uZGppIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NjQ1ODYwNzcsImV4cCI6MjA4MDE2MjA3N30.YMHYRA16QOt2pBRpx09EpfIEw5uCKdLA7RqAbrASmy8"
+                        }
+                    ]
+                },
+                "sendQuery": true,
+                "queryParameters": {
+                    "parameters": [
+                        {
+                            "name": "id",
+                            "value": "=eq.{{ $json.data.clientId }}"
+                        },
+                        {
+                            "name": "select",
+                            "value": "nombre,apellido"
+                        }
+                    ]
+                },
+                "options": {}
+            },
+            "id": "fetch-client-details",
+            "name": "Fetch Client Details",
+            "type": "n8n-nodes-base.httpRequest",
+            "typeVersion": 4.1,
+            "position": [
+                450,
+                300
+            ]
+        },
+        {
+            "parameters": {
+                "operation": "append",
+                "documentId": {
+                    "__rl": true,
+                    "mode": "id",
+                    "value": "PASTE_YOUR_SHEET_ID_HERE"
+                },
+                "sheetName": {
+                    "__rl": true,
+                    "mode": "list",
+                    "value": "Sheet1"
+                },
+                "columns": {
+                    "mappingMode": "defineBelow",
+                    "value": {
+                        "Fecha": "={{ $json.data.createdAt || new Date().toISOString() }}",
+                        "Cliente": "={{ $('Fetch Client Details').item.json[0].nombre }} {{ $('Fetch Client Details').item.json[0].apellido }}",
+                        "Monto": "={{ $json.data.monto }}",
+                        "Tipo": "={{ $json.data.tipo }}",
+                        "Estado": "={{ $json.data.estado }}",
+                        "Moneda": "={{ $json.data.moneda || 'ARS' }}"
+                    },
+                    "matchingColumns": [],
+                    "schema": [
+                        {
+                            "id": "Fecha",
+                            "displayName": "Fecha",
+                            "required": false,
+                            "defaultReadOnly": false,
+                            "canBeUsedToMatch": true,
+                            "display": true,
+                            "type": "string"
+                        },
+                        {
+                            "id": "Cliente",
+                            "displayName": "Cliente",
+                            "required": false,
+                            "defaultReadOnly": false,
+                            "canBeUsedToMatch": true,
+                            "display": true,
+                            "type": "string"
+                        },
+                        {
+                            "id": "Monto",
+                            "displayName": "Monto",
+                            "required": false,
+                            "defaultReadOnly": false,
+                            "canBeUsedToMatch": true,
+                            "display": true,
+                            "type": "number"
+                        },
+                        {
+                            "id": "Tipo",
+                            "displayName": "Tipo",
+                            "required": false,
+                            "defaultReadOnly": false,
+                            "canBeUsedToMatch": true,
+                            "display": true,
+                            "type": "string"
+                        },
+                        {
+                            "id": "Estado",
+                            "displayName": "Estado",
+                            "required": false,
+                            "defaultReadOnly": false,
+                            "canBeUsedToMatch": true,
+                            "display": true,
+                            "type": "string"
+                        },
+                        {
+                            "id": "Moneda",
+                            "displayName": "Moneda",
+                            "required": false,
+                            "defaultReadOnly": false,
+                            "canBeUsedToMatch": true,
+                            "display": true,
+                            "type": "string"
+                        }
+                    ]
+                },
+                "options": {}
+            },
+            "id": "google-sheets-append",
+            "name": "Google Sheets Append",
+            "type": "n8n-nodes-base.googleSheets",
+            "typeVersion": 4,
+            "position": [
+                650,
+                300
+            ],
+            "authentication": "oAuth2"
+        }
+    ],
+    "connections": {
+        "Webhook Trigger": {
+            "main": [
+                [
+                    {
+                        "node": "Fetch Client Details",
+                        "type": "main",
+                        "index": 0
+                    }
+                ]
+            ]
+        },
+        "Fetch Client Details": {
+            "main": [
+                [
+                    {
+                        "node": "Google Sheets Append",
+                        "type": "main",
+                        "index": 0
+                    }
+                ]
+            ]
+        }
+    },
+    "settings": {
+        "executionOrder": "v1"
+    }
+}
